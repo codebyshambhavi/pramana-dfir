@@ -15,6 +15,11 @@ from typing import Any, Mapping, Sequence
 from .fields import ResolvedField, resolve_field
 from .registry import Registry
 
+# Buckets that can produce PRIMARY links get a higher default limit: a long mail
+# thread must not silently lose its direct links.
+_ANCHOR_INDEXES = frozenset({"file_hash", "attachment_hash", "message_id", "message_reference",
+                             "thread_id", "session_id"})
+_ANCHOR_BUCKET_SIZE = 500
 _BLOCKED_INTEGRITY = {"MISMATCH", "MISSING", "CUSTODY_BROKEN", "QUARANTINED", "REMOVED"}
 
 @dataclass(frozen=True)
@@ -134,6 +139,8 @@ def generate_candidate_pairs(events: Sequence[Mapping[str, Any]], registry: Regi
                              max_bucket_size: int | None = None, window_seconds: float | None = None) -> tuple[list[tuple[Mapping[str, Any], Mapping[str, Any]]], dict[str, Any]]:
     """Generate deterministic candidate pairs from configured indexes and time windows."""
     cfg=registry.candidate_generation
+    # A limit passed by the caller applies to every index.
+    anchor_bucket_size=int(max_bucket_size or _ANCHOR_BUCKET_SIZE)
     max_bucket_size=int(max_bucket_size or cfg.get("max_bucket_size",50))
     windows=cfg.get("windows_seconds",{}); window_seconds=float(window_seconds or windows.get("default",600))
     buckets: dict[tuple[str,str,str],list[int]]=defaultdict(list)
@@ -144,7 +151,8 @@ def generate_candidate_pairs(events: Sequence[Mapping[str, Any]], registry: Regi
     pairs:set[tuple[int,int]]=set(); skipped=[]
     for (case_scope,index,value),members in sorted(buckets.items()):
         members=sorted(set(members),key=lambda i:(_event_id(events[i]),i))
-        if len(members)>max_bucket_size:
+        limit=anchor_bucket_size if index in _ANCHOR_INDEXES else max_bucket_size
+        if len(members)>limit:
             skipped.append({"case_id":case_scope,"index":index,"value_hash":hashlib.sha256(value.encode()).hexdigest()[:12],"bucket_size":len(members),"reason":"MAX_BUCKET_SIZE"}); continue
         for x,pos in enumerate(members):
             for j in members[x+1:]: pairs.add((min(pos,j),max(pos,j)))

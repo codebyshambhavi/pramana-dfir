@@ -6,12 +6,14 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import getaddresses
-from typing import Any, Mapping
+from collections.abc import Mapping  # much faster isinstance() than typing.Mapping
+from typing import Any
 from urllib.parse import urlparse
 
 from ..entities import (extract_content_hash, normalize_actor, normalize_device,
                         normalize_file_object, normalize_ip)
 from ..timeline import SourceClock, TimeInterval, effective_interval
+from . import cache
 
 PLACEHOLDERS = {"", "unknown", "none", "null", "n/a", "na", "-", "--", "not available", "undefined"}
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
@@ -108,6 +110,18 @@ def _source_locator(event: Mapping[str, Any], raw_path: str | None) -> str | Non
 def resolve_field(event: Mapping[str, Any], field_name: str, *, source_clock: SourceClock | None = None,
                   evidence_context: Mapping[str, Mapping[str, Any]] | None = None) -> ResolvedField:
     """Resolve a closed-vocabulary field. Invalid values are never coerced into matches."""
+    memo = cache.current()
+    if memo is None:
+        return _resolve_field(event, field_name, source_clock, evidence_context)
+    key = (id(event), field_name, source_clock, id(evidence_context))
+    found = memo.get(key)
+    if found is None:
+        found = memo[key] = _resolve_field(event, field_name, source_clock, evidence_context)
+    return found
+
+
+def _resolve_field(event: Mapping[str, Any], field_name: str, source_clock: SourceClock | None,
+                   evidence_context: Mapping[str, Mapping[str, Any]] | None) -> ResolvedField:
     raw = _mapping(event.get("raw")); source = str(event.get("source") or "").lower()
     value: Any = None; locator: str | None = None; invalid = False
     if field_name == "actor.normalized":

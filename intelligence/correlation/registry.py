@@ -28,6 +28,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from . import cache
 from . import vocabulary as V
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -320,12 +321,19 @@ class Registry:
         self, source_a: str | None, source_b: str | None, *, relationship_class: str | None = None
     ) -> list[Parameter]:
         """Enabled parameters that can be evaluated for a pair of event sources."""
-        return [
+        memo = cache.current()
+        key = ("for_pair", id(self), source_a, source_b, relationship_class)
+        if memo is not None and key in memo:
+            return memo[key]
+        found = [
             p for p in self._parameters
             if p.enabled
             and (relationship_class is None or p.relationship_class == relationship_class)
             and p.applies_to_pair(source_a, source_b)
         ]
+        if memo is not None:
+            memo[key] = found
+        return found
 
     def count_enabled(self, **criteria: Any) -> int:
         criteria.pop("enabled_only", None)

@@ -6,6 +6,7 @@ from collections import Counter
 from typing import Any, Mapping, Sequence
 
 from ..correlate import _hub_factor
+from . import cache
 from .features import Signal, evaluate_parameter, evaluate_reliability
 from .fields import resolve_field
 from .registry import Parameter, Registry
@@ -18,6 +19,15 @@ def _event_counter_value(event: Mapping[str,Any], counter: str):
     v=resolve_field(event,field).value
     if isinstance(v,(list,tuple,set)):return tuple(str(x) for x in v)
     return (str(v),) if v is not None else None
+
+
+def _hub_counts(events: Sequence[Mapping[str,Any]], counter: str) -> Counter:
+    """How many events carry each value; counted once per run, not once per pair."""
+    memo=cache.current(); key=("hub",id(events),counter)
+    if memo is not None and key in memo:return memo[key]
+    counts=Counter(v for e in events for v in set(_event_counter_value(e,counter) or ()))
+    if memo is not None:memo[key]=counts
+    return counts
 
 
 def _collision_penalty(p: Parameter,a: Mapping[str,Any],b: Mapping[str,Any],raw: float,reliability: float,
@@ -69,7 +79,8 @@ def _collision_penalty(p: Parameter,a: Mapping[str,Any],b: Mapping[str,Any],raw:
         common_values=set(vals_a or ())&set(vals_b or ())
         if not common_values:return 0.0,{}
         threshold=int(registry.candidate_generation.get("hub_thresholds",{}).get(counter,3))
-        max_count=max(sum(v in (_event_counter_value(e,counter) or ()) for e in events) for v in common_values)
+        counts=_hub_counts(events,counter)
+        max_count=max(counts[v] for v in common_values)
         factor=_hub_factor(max_count,threshold)
         amount=float(p.weight or 0)*reliability*raw*(1.0-factor)
         return amount,{"kind":"HUB_COUNT","count":max_count,"threshold":threshold,"hub_factor":factor}
