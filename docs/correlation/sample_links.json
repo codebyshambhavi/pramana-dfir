@@ -1,0 +1,800 @@
+{
+  "relationships": [
+    {
+      "relationship_id": "rel_3e7eb16477ea09e748f33739498e31f74dba8f3761b3b81f34c6349ccc9ca4ca",
+      "case_id": "SAMPLE",
+      "source_event_id": "sample-1",
+      "target_event_id": "sample-2",
+      "relationship_type": "PRIMARY",
+      "status": "VALIDATED_DIRECT",
+      "confidence": "DIRECT",
+      "score": null,
+      "anchor_type": [
+        "ANCHOR_EXACT"
+      ],
+      "anchors": [
+        {
+          "parameter_id": "ANCHOR_SHA256",
+          "status": "ANCHORED",
+          "anchor_type": "ANCHOR_EXACT",
+          "value_reference": "ffe054fe7ae0cb6d",
+          "source_event_ids": [
+            "sample-1",
+            "sample-2"
+          ],
+          "evidence_refs": [
+            "outlook#1",
+            "gmail#2"
+          ],
+          "explanation": "Both events reference identical validated SHA-256 content."
+        }
+      ],
+      "feature_contributions": [],
+      "counter_signals": [],
+      "evidence_pointers": {
+        "source": {
+          "evidence_id": "EVID-outlook",
+          "artifact_ref": "outlook#1",
+          "source": "outlook",
+          "source_locators": [
+            "outlook#1",
+            "outlook#1#action",
+            "outlook#1#actor",
+            "outlook#1#device",
+            "outlook#1#evidence_context",
+            "outlook#1#evidence_id",
+            "outlook#1#object/raw.content_hash|file_sha256|sha256",
+            "outlook#1#raw network endpoint fields",
+            "outlook#1#raw.attachments",
+            "outlook#1#raw.recipients",
+            "outlook#1#raw.subject",
+            "outlook#1#source",
+            "outlook#1#source_clock.uncertainty",
+            "outlook#1#timestamp"
+          ]
+        },
+        "target": {
+          "evidence_id": "EVID-gmail",
+          "artifact_ref": "gmail#2",
+          "source": "gmail",
+          "source_locators": [
+            "gmail#2",
+            "gmail#2#action",
+            "gmail#2#actor",
+            "gmail#2#device",
+            "gmail#2#evidence_context",
+            "gmail#2#evidence_id",
+            "gmail#2#object/raw.content_hash|file_sha256|sha256",
+            "gmail#2#raw network endpoint fields",
+            "gmail#2#raw.attachments",
+            "gmail#2#raw.recipients",
+            "gmail#2#raw.subject",
+            "gmail#2#source",
+            "gmail#2#source_clock.uncertainty",
+            "gmail#2#timestamp"
+          ]
+        }
+      },
+      "explanation": "Primary relationship established by ANCHOR_EXACT. Both events reference identical validated SHA-256 content.",
+      "registry_version": "corr-registry-v1",
+      "registry_hash": "eae486d620bb8cc82622b71e096f866b060ec75cc716ab7473808bcceeb82206",
+      "config_version": "corr-config-v1",
+      "calibration_status": "PROVISIONAL",
+      "thresholds": null
+    },
+    {
+      "relationship_id": "rel_14c5262f2d2eaac6e677217d95acd3f5c7fff285b4e2e313bc6b30b3164526d1",
+      "case_id": "SAMPLE",
+      "source_event_id": "sample-1",
+      "target_event_id": "sample-3",
+      "relationship_type": "SECONDARY",
+      "status": "HIGH_CONFIDENCE",
+      "confidence": "HIGH_CONFIDENCE",
+      "score": 0.6922,
+      "raw_score": 0.6922,
+      "anchor_type": [],
+      "anchors": [],
+      "feature_contributions": [
+        {
+          "parameter_id": "EMAIL_EXACT",
+          "kind": "feature",
+          "value": 1.0,
+          "weight": 0.3,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.28200000000000003,
+          "collision_penalty": 0.0,
+          "contribution": 0.28200000000000003,
+          "details": {
+            "field": "actor.email"
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "USERNAME_MATCH",
+          "kind": "feature",
+          "value": 1.0,
+          "weight": 0.12,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.1128,
+          "collision_penalty": 0.0,
+          "contribution": 0.1128,
+          "details": {
+            "field": "actor.username"
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "SENDER_RECIPIENT",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.15,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {},
+          "collision": {}
+        },
+        {
+          "parameter_id": "DEVICE_EXACT",
+          "kind": "feature",
+          "value": 1.0,
+          "weight": 0.15,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.14100000000000001,
+          "collision_penalty": 0.0,
+          "contribution": 0.14100000000000001,
+          "details": {
+            "field": "device.id"
+          },
+          "collision": {
+            "kind": "HUB_COUNT",
+            "count": 3,
+            "threshold": 8,
+            "hub_factor": 1.0
+          }
+        },
+        {
+          "parameter_id": "ATTACHMENT_HASH",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.45,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {},
+          "collision": {}
+        },
+        {
+          "parameter_id": "TIME_DELTA",
+          "kind": "feature",
+          "value": 0.5,
+          "weight": 0.2,
+          "reliability": 1.0,
+          "raw_contribution": 0.1,
+          "collision_penalty": 0.0,
+          "contribution": 0.1,
+          "details": {
+            "separation_seconds": 300.0,
+            "window_seconds": 600.0
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "EVENT_ORDER",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.1,
+          "reliability": 1.0,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {
+            "ordered_pair": false
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "WINDOW_OVERLAP",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.06,
+          "reliability": 1.0,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {
+            "overlap": false,
+            "uncertainty_driven": false
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "SUBJECT_SIMILARITY",
+          "kind": "feature",
+          "value": 0.5,
+          "weight": 0.12,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.0564,
+          "collision_penalty": 0.0,
+          "contribution": 0.0564,
+          "details": {
+            "token_intersection": 3,
+            "token_union": 4
+          },
+          "collision": {}
+        }
+      ],
+      "counter_signals": [],
+      "unavailable_parameters": [
+        "ACCOUNT_EXACT",
+        "ALIAS_MAPPED",
+        "ATTACHMENT_NAME_RELATION",
+        "BODY_SIMILARITY",
+        "DOMAIN_MATCH",
+        "EVIDENCE_INTEGRITY",
+        "FILENAME",
+        "FILE_HASH",
+        "FILE_SIZE",
+        "INCONSISTENT_SOURCE_FACTS",
+        "MESSAGE_REF_OVERLAP",
+        "MIME_TYPE",
+        "PARSER_CONFIDENCE",
+        "SHARED_IP",
+        "TIMESTAMP_CONFLICT",
+        "URL_DOMAIN_SIMILARITY"
+      ],
+      "blocked_parameters": [],
+      "reliability_factors": {
+        "TIMEZONE_CERTAINTY": {
+          "parameter_id": "TIMEZONE_CERTAINTY",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 1,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "CLOCK_UNCERTAINTY": {
+          "parameter_id": "CLOCK_UNCERTAINTY",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 1,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "SOURCE_TYPE": {
+          "parameter_id": "SOURCE_TYPE",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 0.95,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              0.95,
+              0.95
+            ]
+          }
+        },
+        "ACQUISITION_METHOD": {
+          "parameter_id": "ACQUISITION_METHOD",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 1,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "PARSER_CONFIDENCE": {
+          "parameter_id": "PARSER_CONFIDENCE",
+          "role": "RELIABILITY_FACTOR",
+          "status": "UNAVAILABLE",
+          "value": null,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "unavailable": [
+              {
+                "field": "prov.parser_confidence"
+              },
+              {
+                "field": "prov.parser_confidence"
+              }
+            ]
+          }
+        },
+        "TIMESTAMP_QUALITY": {
+          "parameter_id": "TIMESTAMP_QUALITY",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 1,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "EVIDENCE_INTEGRITY": {
+          "parameter_id": "EVIDENCE_INTEGRITY",
+          "role": "RELIABILITY_FACTOR",
+          "status": "UNAVAILABLE",
+          "value": null,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "unavailable": [
+              {
+                "field": "prov.integrity"
+              },
+              {
+                "field": "prov.integrity"
+              }
+            ]
+          }
+        },
+        "METADATA_COMPLETENESS": {
+          "parameter_id": "METADATA_COMPLETENESS",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 0.9400000000000001,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              0.9400000000000001,
+              0.9400000000000001
+            ]
+          }
+        }
+      },
+      "evidence_pointers": {
+        "source": {
+          "evidence_id": "EVID-outlook",
+          "artifact_ref": "outlook#1",
+          "source": "outlook",
+          "source_locators": [
+            "outlook#1",
+            "outlook#1#action",
+            "outlook#1#actor",
+            "outlook#1#device",
+            "outlook#1#evidence_context",
+            "outlook#1#evidence_id",
+            "outlook#1#object/raw.content_hash|file_sha256|sha256",
+            "outlook#1#raw network endpoint fields",
+            "outlook#1#raw.attachments",
+            "outlook#1#raw.recipients",
+            "outlook#1#raw.subject",
+            "outlook#1#source",
+            "outlook#1#source_clock.uncertainty",
+            "outlook#1#timestamp"
+          ]
+        },
+        "target": {
+          "evidence_id": "EVID-outlook",
+          "artifact_ref": "outlook#3",
+          "source": "outlook",
+          "source_locators": [
+            "outlook#3",
+            "outlook#3#action",
+            "outlook#3#actor",
+            "outlook#3#device",
+            "outlook#3#evidence_context",
+            "outlook#3#evidence_id",
+            "outlook#3#object/raw.content_hash|file_sha256|sha256",
+            "outlook#3#raw network endpoint fields",
+            "outlook#3#raw.recipients",
+            "outlook#3#raw.subject",
+            "outlook#3#source",
+            "outlook#3#source_clock.uncertainty",
+            "outlook#3#timestamp"
+          ]
+        }
+      },
+      "explanation": "Secondary score 0.692; The provisional high-confidence threshold was met. Supporting signals: EMAIL_EXACT (+0.282), DEVICE_EXACT (+0.141), USERNAME_MATCH (+0.113). No negative contribution was recorded. Unavailable signals: ACCOUNT_EXACT, ALIAS_MAPPED, ATTACHMENT_NAME_RELATION.",
+      "registry_version": "corr-registry-v1",
+      "registry_hash": "eae486d620bb8cc82622b71e096f866b060ec75cc716ab7473808bcceeb82206",
+      "config_version": "corr-config-v1",
+      "calibration_status": "PROVISIONAL",
+      "thresholds": {
+        "T_HIGH": 0.6,
+        "T_REVIEW": 0.35,
+        "status": "PROVISIONAL"
+      }
+    },
+    {
+      "relationship_id": "rel_beaedc3fd9c9f9f1cccecf62716a7797f50d8e9391ee01ddc482363489392bd1",
+      "case_id": "SAMPLE",
+      "source_event_id": "sample-2",
+      "target_event_id": "sample-3",
+      "relationship_type": "SECONDARY",
+      "status": "HIGH_CONFIDENCE",
+      "confidence": "HIGH_CONFIDENCE",
+      "score": 0.6958,
+      "raw_score": 0.6958,
+      "anchor_type": [],
+      "anchors": [],
+      "feature_contributions": [
+        {
+          "parameter_id": "EMAIL_EXACT",
+          "kind": "feature",
+          "value": 1.0,
+          "weight": 0.3,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.28200000000000003,
+          "collision_penalty": 0.0,
+          "contribution": 0.28200000000000003,
+          "details": {
+            "field": "actor.email"
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "USERNAME_MATCH",
+          "kind": "feature",
+          "value": 1.0,
+          "weight": 0.12,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.1128,
+          "collision_penalty": 0.0,
+          "contribution": 0.1128,
+          "details": {
+            "field": "actor.username"
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "SENDER_RECIPIENT",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.15,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {},
+          "collision": {}
+        },
+        {
+          "parameter_id": "DEVICE_EXACT",
+          "kind": "feature",
+          "value": 1.0,
+          "weight": 0.15,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.14100000000000001,
+          "collision_penalty": 0.0,
+          "contribution": 0.14100000000000001,
+          "details": {
+            "field": "device.id"
+          },
+          "collision": {
+            "kind": "HUB_COUNT",
+            "count": 3,
+            "threshold": 8,
+            "hub_factor": 1.0
+          }
+        },
+        {
+          "parameter_id": "ATTACHMENT_HASH",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.45,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {},
+          "collision": {}
+        },
+        {
+          "parameter_id": "TIME_DELTA",
+          "kind": "feature",
+          "value": 0.8,
+          "weight": 0.2,
+          "reliability": 1.0,
+          "raw_contribution": 0.16000000000000003,
+          "collision_penalty": 0.0,
+          "contribution": 0.16000000000000003,
+          "details": {
+            "separation_seconds": 120.0,
+            "window_seconds": 600.0
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "EVENT_ORDER",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.1,
+          "reliability": 1.0,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {
+            "ordered_pair": false
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "WINDOW_OVERLAP",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.06,
+          "reliability": 1.0,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {
+            "overlap": false,
+            "uncertainty_driven": false
+          },
+          "collision": {}
+        },
+        {
+          "parameter_id": "SUBJECT_SIMILARITY",
+          "kind": "feature",
+          "value": 0.0,
+          "weight": 0.12,
+          "reliability": 0.9400000000000001,
+          "raw_contribution": 0.0,
+          "collision_penalty": 0.0,
+          "contribution": 0.0,
+          "details": {
+            "token_intersection": 2,
+            "token_union": 4
+          },
+          "collision": {}
+        }
+      ],
+      "counter_signals": [],
+      "unavailable_parameters": [
+        "ACCOUNT_EXACT",
+        "ALIAS_MAPPED",
+        "ATTACHMENT_NAME_RELATION",
+        "BODY_SIMILARITY",
+        "DOMAIN_MATCH",
+        "EVIDENCE_INTEGRITY",
+        "FILENAME",
+        "FILE_HASH",
+        "FILE_SIZE",
+        "INCONSISTENT_SOURCE_FACTS",
+        "MESSAGE_REF_OVERLAP",
+        "MIME_TYPE",
+        "PARSER_CONFIDENCE",
+        "SHARED_IP",
+        "TIMESTAMP_CONFLICT",
+        "URL_DOMAIN_SIMILARITY"
+      ],
+      "blocked_parameters": [],
+      "reliability_factors": {
+        "TIMEZONE_CERTAINTY": {
+          "parameter_id": "TIMEZONE_CERTAINTY",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 1,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "CLOCK_UNCERTAINTY": {
+          "parameter_id": "CLOCK_UNCERTAINTY",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 1,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "SOURCE_TYPE": {
+          "parameter_id": "SOURCE_TYPE",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 0.95,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              0.95,
+              0.95
+            ]
+          }
+        },
+        "ACQUISITION_METHOD": {
+          "parameter_id": "ACQUISITION_METHOD",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 1,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "PARSER_CONFIDENCE": {
+          "parameter_id": "PARSER_CONFIDENCE",
+          "role": "RELIABILITY_FACTOR",
+          "status": "UNAVAILABLE",
+          "value": null,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "unavailable": [
+              {
+                "field": "prov.parser_confidence"
+              },
+              {
+                "field": "prov.parser_confidence"
+              }
+            ]
+          }
+        },
+        "TIMESTAMP_QUALITY": {
+          "parameter_id": "TIMESTAMP_QUALITY",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 1,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "EVIDENCE_INTEGRITY": {
+          "parameter_id": "EVIDENCE_INTEGRITY",
+          "role": "RELIABILITY_FACTOR",
+          "status": "UNAVAILABLE",
+          "value": null,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "unavailable": [
+              {
+                "field": "prov.integrity"
+              },
+              {
+                "field": "prov.integrity"
+              }
+            ]
+          }
+        },
+        "METADATA_COMPLETENESS": {
+          "parameter_id": "METADATA_COMPLETENESS",
+          "role": "RELIABILITY_FACTOR",
+          "status": "EVALUATED",
+          "value": 0.9400000000000001,
+          "raw_value": null,
+          "reliability": null,
+          "contribution": null,
+          "details": {
+            "event_factors": [
+              0.9400000000000001,
+              0.9400000000000001
+            ]
+          }
+        }
+      },
+      "evidence_pointers": {
+        "source": {
+          "evidence_id": "EVID-gmail",
+          "artifact_ref": "gmail#2",
+          "source": "gmail",
+          "source_locators": [
+            "gmail#2",
+            "gmail#2#action",
+            "gmail#2#actor",
+            "gmail#2#device",
+            "gmail#2#evidence_context",
+            "gmail#2#evidence_id",
+            "gmail#2#object/raw.content_hash|file_sha256|sha256",
+            "gmail#2#raw network endpoint fields",
+            "gmail#2#raw.attachments",
+            "gmail#2#raw.recipients",
+            "gmail#2#raw.subject",
+            "gmail#2#source",
+            "gmail#2#source_clock.uncertainty",
+            "gmail#2#timestamp"
+          ]
+        },
+        "target": {
+          "evidence_id": "EVID-outlook",
+          "artifact_ref": "outlook#3",
+          "source": "outlook",
+          "source_locators": [
+            "outlook#3",
+            "outlook#3#action",
+            "outlook#3#actor",
+            "outlook#3#device",
+            "outlook#3#evidence_context",
+            "outlook#3#evidence_id",
+            "outlook#3#object/raw.content_hash|file_sha256|sha256",
+            "outlook#3#raw network endpoint fields",
+            "outlook#3#raw.recipients",
+            "outlook#3#raw.subject",
+            "outlook#3#source",
+            "outlook#3#source_clock.uncertainty",
+            "outlook#3#timestamp"
+          ]
+        }
+      },
+      "explanation": "Secondary score 0.696; The provisional high-confidence threshold was met. Supporting signals: EMAIL_EXACT (+0.282), TIME_DELTA (+0.160), DEVICE_EXACT (+0.141). No negative contribution was recorded. Unavailable signals: ACCOUNT_EXACT, ALIAS_MAPPED, ATTACHMENT_NAME_RELATION.",
+      "registry_version": "corr-registry-v1",
+      "registry_hash": "eae486d620bb8cc82622b71e096f866b060ec75cc716ab7473808bcceeb82206",
+      "config_version": "corr-config-v1",
+      "calibration_status": "PROVISIONAL",
+      "thresholds": {
+        "T_HIGH": 0.6,
+        "T_REVIEW": 0.35,
+        "status": "PROVISIONAL"
+      }
+    }
+  ],
+  "metadata": {
+    "event_count": 3,
+    "candidate_pair_count": 3,
+    "relationship_count": 3,
+    "primary_relationship_count": 1,
+    "secondary_relationship_count": 2,
+    "below_threshold_pair_count": 0,
+    "rejected_anchor_count": 0,
+    "bucket_count": 5,
+    "skipped_buckets": [],
+    "max_bucket_size": 50,
+    "time_window_seconds": 600.0,
+    "registry_version": "corr-registry-v1",
+    "registry_hash": "eae486d620bb8cc82622b71e096f866b060ec75cc716ab7473808bcceeb82206",
+    "config_version": "corr-config-v1",
+    "calibration_status": "PROVISIONAL",
+    "threshold_status": "PROVISIONAL"
+  }
+}

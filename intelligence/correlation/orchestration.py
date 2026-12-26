@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
+from .cache import run_cache
 from .anchors import evaluate_anchors, generate_candidate_pairs
 from .explain import explain_primary, explain_secondary
 from .fields import resolve_event
@@ -94,6 +95,16 @@ def correlate_relationships(
     relationship are strictly case-scoped. An event without a case identifier
     is rejected rather than silently placed in a global/default case.
     """
+    with run_cache():
+        return _correlate(events, registry, source_clocks, evidence_context)
+
+
+def _correlate(
+    events: Sequence[Mapping[str, Any]],
+    registry: Registry,
+    source_clocks: Mapping[str, Any] | None,
+    evidence_context: Mapping[str, Mapping[str, Any]] | None,
+) -> CorrelationResult:
     if not isinstance(registry, Registry):
         raise CorrelationInputError("registry must be a validated Registry instance")
     event_list = _validate_events(events)
@@ -110,6 +121,9 @@ def correlate_relationships(
     }
 
     pairs, candidate_meta = generate_candidate_pairs(event_list, registry)
+    events_by_case: dict[Any, list[Mapping[str, Any]]] = {}
+    for event in event_list:
+        events_by_case.setdefault(event.get("case_id"), []).append(event)
     relationships: list[dict[str, Any]] = []
     primary_count = secondary_count = below_threshold_count = rejected_anchor_count = 0
 
@@ -160,7 +174,7 @@ def correlate_relationships(
             # A direct anchor is represented once as PRIMARY, not duplicated as SECONDARY.
             continue
 
-        case_events = [event for event in event_list if event.get("case_id") == case_a]
+        case_events = events_by_case[a.get("case_id")]
         scored = score_pair(a, b, registry, events=case_events, clocks=clocks, evidence_context=evidence_context)
         if scored["status"] == "BELOW_THRESHOLD":
             below_threshold_count += 1
