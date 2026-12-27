@@ -3,3 +3,4 @@ scapy
 pillow
 imagehash
 pytest
+libpff-python==20231205

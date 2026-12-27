@@ -181,6 +181,8 @@ class Evidence(Base):
     covered_time_range = Column(JSON, nullable=True)
     source_locator = Column(String(1024), nullable=True)
     parent_evidence_id = Column(String(64), nullable=True)
+    mime_type = Column(String(255), nullable=True)
+    source_metadata = Column(JSON, nullable=True)
 
     case = relationship("Case", back_populates="evidence_items")
     events = relationship("EventModel", back_populates="evidence", cascade="all, delete-orphan")
@@ -197,6 +199,7 @@ class Evidence(Base):
             "evidence_id": self.evidence_id,
             "filename": self.filename,
             "sha256": self.sha256,
+            "size_bytes": self.size_bytes,
             "intake_time": (
                 self.intake_time.isoformat()
                 if self.intake_time
@@ -217,6 +220,8 @@ class Evidence(Base):
             "covered_time_range": self.covered_time_range,
             "source_locator": self.source_locator,
             "parent_evidence_id": self.parent_evidence_id,
+            "mime_type": self.mime_type,
+            "source_metadata": self.source_metadata,
         }
 
 

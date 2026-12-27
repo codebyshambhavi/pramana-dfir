@@ -34,6 +34,13 @@ build/
 
 # --- Real evidence must never be committed. Synthetic fixtures live in datasets/ ---
 /evidence/
+*.pst
+*.mbox
+*.pcap
+!datasets/sample_case_001/network_dns.pcap
+!evidence-engine/tests/fixtures/*.pst
+!evidence-engine/tests/fixtures/*.mbox
+!evidence-engine/tests/fixtures/*.pcap
 
 # --- OS / editors ---
 .DS_Store

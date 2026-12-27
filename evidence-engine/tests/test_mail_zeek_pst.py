@@ -5,7 +5,7 @@ import pytest
 import sys
 from types import SimpleNamespace
 
-from parsers import zeek, mail, pst
+from parsers import zeek, mail, pst, parse_evidence
 
 
 def test_zeek_conn_log(tmp_path):
@@ -38,6 +38,40 @@ def test_zeek_dns_log(tmp_path):
     assert events[0]["action"] == "DNS_QUERY"
     assert events[0]["object"] == "archive.example.test"
     assert events[0]["raw"]["answers"] == "203.0.113.22"
+
+
+def test_zeek_http_log(tmp_path):
+    path = tmp_path / "capture.http.log"
+    path.write_text(
+        "#fields\tuid\tts\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tmethod\thost\turi\tstatus_code\n"
+        "H123\t1792320000\t203.0.113.10\t53000\t203.0.113.80\t80\tGET\tdemo.example.test\t/upload\t200\n",
+        encoding="utf-8",
+    )
+
+    events = parse_evidence(str(path), "CASE-ZEEK")
+
+    assert len(events) == 1
+    assert events[0]["action"] == "HTTP_REQUEST"
+    assert events[0]["ip"] == "203.0.113.10"
+    assert events[0]["object"] == "GET demo.example.test /upload"
+    assert events[0]["raw"]["status_code"] == "200"
+
+
+def test_zeek_ssl_log(tmp_path):
+    path = tmp_path / "capture.ssl.log"
+    path.write_text(
+        "#fields\tuid\tts\tid.orig_h\tid.orig_p\tid.resp_h\tid.resp_p\tversion\tcipher\tserver_name\n"
+        "S123\t1792320000\t203.0.113.11\t53001\t203.0.113.81\t443\tTLSv13\tTLS_AES_128_GCM_SHA256\tdemo.example.test\n",
+        encoding="utf-8",
+    )
+
+    events = parse_evidence(str(path), "CASE-ZEEK")
+
+    assert len(events) == 1
+    assert events[0]["action"] == "TLS_SESSION"
+    assert events[0]["ip"] == "203.0.113.11"
+    assert events[0]["object"] == "demo.example.test"
+    assert events[0]["raw"]["cipher"] == "TLS_AES_128_GCM_SHA256"
 
 
 def test_gmail_fixture(tmp_path):
@@ -92,7 +126,7 @@ class _FakePSTArchive:
     def __init__(self, folders):
         self.root = folders
 
-    def open(self, path):
+    def open(self, path, mode="r"):
         return None
 
     def get_root_folder(self):
@@ -191,6 +225,22 @@ def test_pst_attachment_extraction_failure_mock(tmp_path, monkeypatch):
     assert result["status"] == "PARTIAL"
     assert result["attachments"][0]["status"] == "FAILED"
     assert "extraction failed" in result["warnings"][0]
+
+
+def test_pst_bad_attachment_does_not_stop_later_attachment_extraction(tmp_path, monkeypatch):
+    path = _pst_file(tmp_path)
+    bad = _FakeAttachment("bad.bin", RuntimeError("synthetic read failure"), "bad")
+    good = _FakeAttachment("good.bin", b"good bytes", "good")
+    _mock_pypff(monkeypatch, [_FakeFolder("Inbox", [
+        _FakeMessage("m1", [bad, good]),
+    ])])
+
+    result = pst.extract_pst_attachments(str(path), str(tmp_path / "out"), "EVID-001")
+
+    assert result["status"] == "PARTIAL"
+    assert [item["status"] for item in result["attachments"]] == ["FAILED", "ACQUIRED"]
+    assert result["attachments"][1]["sha256"] == hashlib.sha256(b"good bytes").hexdigest()
+    assert open(result["attachments"][1]["stored_path"], "rb").read() == b"good bytes"
 
 
 def test_pst_malformed_attachment_metadata_mock(tmp_path, monkeypatch):

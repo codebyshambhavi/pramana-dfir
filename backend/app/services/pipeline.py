@@ -78,6 +78,53 @@ def _ensure_import_paths() -> None:
             sys.path.insert(0, str(entry))
 
 
+def _validate_and_bind_events(
+    events: Any,
+    case_id: str,
+    evidence_id: str,
+    sha256: str,
+) -> list[dict[str, Any]]:
+    if not isinstance(events, list):
+        raise PipelineError("evidence-engine parser did not return a list of Events")
+    for event in events:
+        if not isinstance(event, dict):
+            raise PipelineError("evidence-engine parser returned a non-dictionary Event")
+        event["case_id"] = case_id
+        event["evidence_id"] = evidence_id
+        event["sha256"] = sha256
+        validate_event_dict(event)
+    return events
+
+
+def execute_parse_evidence_with_report(
+    path: str,
+    case_id: str,
+    evidence_id: str,
+    sha256: str,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """Parse evidence and preserve a mail archive's per-message report."""
+    _ensure_import_paths()
+    try:
+        from parsers import parse_evidence_with_report  # type: ignore
+    except ImportError as exc:
+        raise PipelineError(
+            "evidence-engine could not be imported; install dependencies with "
+            f"'pip install -r requirements.txt': {exc}"
+        ) from exc
+
+    result = parse_evidence_with_report(path, case_id)
+    if not isinstance(result, tuple) or len(result) != 2:
+        raise PipelineError(
+            "evidence-engine parse_evidence_with_report() did not return an (events, report) tuple"
+        )
+    events, report = result
+    if report is not None and not isinstance(report, dict):
+        raise PipelineError("evidence-engine parser returned a non-dictionary report")
+    if Path(path).suffix.lower() in {".pst", ".mbox"} and report is None:
+        raise PipelineError("mail archive parser did not return a per-message report")
+    return _validate_and_bind_events(events, case_id, evidence_id, sha256), report
+
+
 def execute_parse_evidence(path: str, case_id: str, evidence_id: str, sha256: str) -> list[dict[str, Any]]:
     """Parse one evidence file with the evidence-engine and validate every Event.
 
@@ -98,15 +145,7 @@ def execute_parse_evidence(path: str, case_id: str, evidence_id: str, sha256: st
         ) from exc
 
     events = parse_evidence(path, case_id)
-    if not isinstance(events, list):
-        raise PipelineError("evidence-engine parse_evidence() did not return a list")
-
-    for event in events:
-        event["case_id"] = case_id
-        event["evidence_id"] = evidence_id
-        event["sha256"] = sha256
-        validate_event_dict(event)
-    return events
+    return _validate_and_bind_events(events, case_id, evidence_id, sha256)
 
 
 def execute_analyze(events: list[dict[str, Any]], case_id: str) -> list[dict[str, Any]]:
