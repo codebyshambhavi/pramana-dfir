@@ -1,7 +1,6 @@
-"""Zeek conn.log and dns.log parsers."""
+"""Zeek conn.log, dns.log, http.log, and ssl.log parsers."""
 from __future__ import annotations
 
-import csv
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -10,7 +9,7 @@ from parsers.normalization import stable_event_id, utc_timestamp
 from parsers.provenance import provenance_fields
 
 PARSER_NAME = "zeek"
-PARSER_VERSION = "1.0.0"
+PARSER_VERSION = "1.1.0"
 
 
 def _split_header(path: str) -> tuple[list[str], list[dict[str, str]], str]:
@@ -36,9 +35,26 @@ def parse(path: str, case_id: str, evidence_id: str, sha256: str) -> list[dict[s
     filename = Path(path).name
     dns_fields = {"uid", "ts", "query", "qtype_name", "answers", "rcode_name"}
     conn_fields = {"uid", "ts", "id.orig_h", "id.orig_p", "id.resp_h", "id.resp_p", "proto"}
-    kind = "dns" if dns_fields.issubset(set(fields)) else "conn" if conn_fields.issubset(set(fields)) else None
+    http_fields = {
+        "uid", "ts", "id.orig_h", "id.orig_p", "id.resp_h",
+        "id.resp_p", "method", "host", "uri",
+    }
+    ssl_fields = {
+        "uid", "ts", "id.orig_h", "id.orig_p", "id.resp_h",
+        "id.resp_p", "version", "cipher",
+    }
+    available_fields = set(fields)
+    kind = (
+        "dns" if dns_fields.issubset(available_fields)
+        else "conn" if conn_fields.issubset(available_fields)
+        else "http" if http_fields.issubset(available_fields)
+        else "ssl" if ssl_fields.issubset(available_fields)
+        else None
+    )
     if kind is None:
-        raise ValueError("Unsupported Zeek log: expected conn.log or dns.log #fields")
+        raise ValueError(
+            "Unsupported Zeek log: expected conn.log, dns.log, http.log, or ssl.log #fields"
+        )
 
     events: list[dict[str, Any]] = []
     for index, row in enumerate(rows, start=1):
@@ -57,13 +73,31 @@ def parse(path: str, case_id: str, evidence_id: str, sha256: str) -> list[dict[s
             action = "NETWORK_CONNECTION"
             object_value = f"{src}:{row.get('id.orig_p','-')}->{dst}:{row.get('id.resp_p','-')}"
             family = "network_connection"
-        else:
+        elif kind == "dns":
             src = None
             dst = None
             action = "DNS_QUERY"
             query = None if row.get("query") == "-" else row.get("query")
             object_value = query
             family = "dns_log"
+        elif kind == "http":
+            src = None if row.get("id.orig_h") == "-" else row.get("id.orig_h")
+            dst = None if row.get("id.resp_h") == "-" else row.get("id.resp_h")
+            method = None if row.get("method") == "-" else row.get("method")
+            host = None if row.get("host") == "-" else row.get("host")
+            uri = None if row.get("uri") == "-" else row.get("uri")
+            action = "HTTP_REQUEST" if method else "HTTP_TRANSACTION"
+            object_value = " ".join(value for value in (method, host, uri) if value) or None
+            family = "http_log"
+        else:
+            src = None if row.get("id.orig_h") == "-" else row.get("id.orig_h")
+            dst = None if row.get("id.resp_h") == "-" else row.get("id.resp_h")
+            action = "TLS_SESSION"
+            object_value = (
+                None if row.get("server_name") in (None, "-")
+                else row.get("server_name")
+            ) or (None if row.get("cipher") == "-" else row.get("cipher"))
+            family = "ssl_log"
 
         event = {
             "event_id": stable_event_id("EV-ZEEK", case_id, evidence_id, locator),
@@ -77,7 +111,7 @@ def parse(path: str, case_id: str, evidence_id: str, sha256: str) -> list[dict[s
             "raw": row,
             **provenance_fields(parser=PARSER_NAME, version=PARSER_VERSION, family=family, tz_assumption="epoch_utc" if assumption == "explicit_offset" else assumption),
         }
-        if kind == "conn" and src:
+        if kind in {"conn", "http", "ssl"} and src:
             event["actor"] = src
             event["ip"] = src
         if object_value:

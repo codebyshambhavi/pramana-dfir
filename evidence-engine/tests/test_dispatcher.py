@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from parsers import parse_evidence
+from parsers import parse_evidence, parse_evidence_with_report
 
 
 def _write(path: Path, text: str) -> Path:
@@ -151,6 +151,38 @@ def test_event_ids_do_not_collide_between_evidence_files(tmp_path: Path):
     e1 = parse_evidence(str(p1), "CASE-001")
     e2 = parse_evidence(str(p2), "CASE-001")
     assert e1[0]["event_id"] != e2[0]["event_id"]
+
+
+def test_mbox_dispatcher_returns_per_message_report_with_namespaced_event_id(tmp_path: Path):
+    path = tmp_path / "report.mbox"
+    path.write_bytes(
+        b"From valid@example.test Sun Oct 18 10:40:00 2026\n"
+        b"From: valid@example.test\n"
+        b"Date: Sun, 18 Oct 2026 10:40:00 +0000\n"
+        b"Message-ID: <valid@example.test>\n"
+        b"\nvalid message\n"
+        b"From invalid@example.test not-a-date\n"
+        b"From: invalid@example.test\n"
+        b"Date: not a date\n"
+        b"Message-ID: <invalid@example.test>\n"
+        b"\ninvalid message\n"
+    )
+
+    events, report = parse_evidence_with_report(str(path), "CASE-REPORT")
+
+    assert len(events) == 1
+    assert report is not None
+    assert (report["found"], report["parsed"], report["failed"]) == (2, 1, 1)
+    parsed_result, failed_result = report["message_results"]
+    assert parsed_result["status"] == "parsed"
+    assert parsed_result["artifact_ref"] == events[0]["artifact_ref"]
+    assert parsed_result["event_id"] == events[0]["event_id"]
+    assert parsed_result["message_id"] == "<valid@example.test>"
+    assert failed_result == {
+        "index": 2,
+        "error_type": "ValueError",
+        "status": "failed",
+    }
 
 
 def test_ambiguous_csv_is_rejected(tmp_path: Path):

@@ -480,7 +480,9 @@ npx @stoplight/prism-cli mock ../contracts/openapi.yaml
 
 **Backend without Docker.** From `backend/`, run `uvicorn app.main:app --reload`. Because `evidence-engine/` has a hyphen in its name, it is put on `PYTHONPATH` rather than imported by name (for example `export PYTHONPATH="$PWD/evidence-engine:$PWD"` from the repo root before changing directory).
 
-**Install.** From a fresh clone: `pip install -r requirements.txt` (Python 3.12+; installs the backend, evidence-engine and intelligence dependencies, including Pillow, imagehash and Scapy).
+**Install.** From a fresh clone: `pip install -r requirements.txt` (Python 3.12+; installs the backend, evidence-engine and intelligence dependencies, including Pillow, imagehash, Scapy and `libpff-python==20231205`). The PST binding builds a native extension; `backend/Dockerfile` installs Debian `build-essential` so the source package can compile in the image.
+
+The evidence engine accepts Outlook PST, Gmail Takeout MBOX, PCAP/PCAPNG and Zeek conn/dns/http/ssl logs. Mailbox collection, header-analysis, and controlled network-acquisition procedures are in [evidence_acquisition.md](docs/evidence_acquisition.md), [outlook_pst_validation.md](docs/outlook_pst_validation.md), and [network_acquisition.md](docs/network_acquisition.md). Use `python3 scripts/inspect_mailbox.py <mailbox.pst-or-mbox>` to compare parsed message metadata and `python3 scripts/analyze_email_headers.py <mailbox.pst-or-mbox>` for evidence-linked authentication/routing observations.
 
 **Tests.** Each suite runs from its own folder, because they use different import roots:
 
