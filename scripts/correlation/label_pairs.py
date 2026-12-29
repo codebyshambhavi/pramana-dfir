@@ -42,10 +42,17 @@ COLUMNS = ["pair_id", "split", "label", "a_time", "a_source", "a_who", "a_what",
 def load_events(files: list[str]) -> tuple[list[dict], dict]:
     from parsers import parse_evidence
 
-    events, context = [], {}
+    events, context, seen = [], {}, set()
     for number, name in enumerate(files, 1):
         evidence_id = f"EVID-{number:03d}"
         for event in parse_evidence(name, CASE_ID):
+            # The same mail sits in the sender's and every recipient's export. Keep one copy,
+            # or "is this message linked to itself" would fill the labels and inflate recall.
+            message_id = str((event.get("raw") or {}).get("message_id") or "").strip("<> ").casefold()
+            if message_id:
+                if message_id in seen:
+                    continue
+                seen.add(message_id)
             event["evidence_id"] = evidence_id
             events.append(event)
         # You are labelling your own untampered files.
@@ -69,11 +76,13 @@ def old_links(events) -> set[tuple[str, str]]:
 def describe(event: dict) -> dict[str, str]:
     raw = event.get("raw") or {}
     what = " | ".join(str(x) for x in (
-        event.get("action"), raw.get("subject"), event.get("object"),
+        event.get("action"), raw.get("subject") or event.get("object"),
+        "to " + ", ".join(str(r.get("address") or r.get("name")) for r in raw.get("to") or [] if isinstance(r, dict)) if raw.get("to") else None,
+        " ".join(str(raw.get("body_plain") or "").split())[:120],
         ", ".join(str(a.get("filename") or a.get("name")) for a in raw.get("attachments") or [] if isinstance(a, dict)),
     ) if x)
     return {"time": str(event.get("timestamp")), "source": str(event.get("source")),
-            "who": str(event.get("actor") or ""), "what": what[:200]}
+            "who": str(event.get("actor") or ""), "what": what[:400]}
 
 
 def sample(args) -> None:

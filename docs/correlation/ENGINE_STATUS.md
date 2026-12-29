@@ -80,3 +80,13 @@ and have no `relationship_id` yet.
 2. An exact identifier (same file hash, same Message-ID) makes a primary link.
 3. Otherwise 45 defined parameters add evidence for or against, and each contribution is listed.
 4. The weights are provisional, and accuracy on real data is still to be measured.
+
+## Update 29 Dec 2026: real mail parser
+
+The engine did not read several fields the new mail parser writes (`message_id`, `in_reply_to` when
+`references` is empty, `body_plain`, `probable_sender_ip`), so reply links were lost. Fixed. On a
+made-up 6-message MBOX all 3 reply links and 3 shared-attachment links are now primary.
+A real PST or MBOX has still not been tested, and accuracy is still not measured.
+
+For labelling, the mailbox needs at least 20 distinct messages, including unrelated ones:
+6 messages give only 15 pairs.

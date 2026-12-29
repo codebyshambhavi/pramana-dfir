@@ -156,15 +156,24 @@ def _resolve_field(event: Mapping[str, Any], field_name: str, source_clock: Sour
         v, locator = _get(event, "device", "raw.device_id", "raw.device", "raw.hostname", "raw.host")
         value = normalize_device(str(_clean_scalar(v))) if _clean_scalar(v) is not None else None
     elif field_name == "message.id":
-        v, locator = _get(event, "message_id", "raw.internetMessageId", "raw.raw_headers.message-id", "raw.headers.message-id")
+        v, locator = _get(event, "message_id", "raw.internetMessageId", "raw.message_id", "raw.raw_headers.message-id", "raw.headers.message-id")
         if v is None and source in ("gmail", "outlook"):
             v, locator = _get(event, "raw.id")
         value = str(_clean_scalar(v)).strip().strip("<>").casefold() if _clean_scalar(v) is not None else None
     elif field_name == "message.references":
-        v, locator = _get(event, "raw.raw_headers.references", "raw.raw_headers.in-reply-to", "raw.references", "raw.inReplyTo", "raw.in_reply_to")
-        value = tuple(sorted({x.strip("<> ").casefold() for x in re.findall(r"<[^>]+>|[^\s]+", str(v or "")) if _clean_scalar(x)})) or None
+        # Read every path: mail parsers emit an empty "references" beside a filled "in_reply_to".
+        found: set[str] = set()
+        for path in ("raw.raw_headers.references", "raw.raw_headers.in-reply-to",
+                     "raw.references", "raw.inReplyTo", "raw.in_reply_to"):
+            v, loc = _get(event, path)
+            text = " ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v or "")
+            ids = {x.strip("<> ").casefold() for x in re.findall(r"<[^>]+>|[^\s]+", text) if _clean_scalar(x)}
+            if ids: found |= ids; locator = locator or loc
+        value = tuple(sorted(found)) or None
     elif field_name == "thread.id":
-        v, locator = _get(event, "thread_id", "raw.threadId", "raw.conversationId", "raw.conversation_id")
+        v, locator = _get(event, "thread_id", "raw.threadId", "raw.conversationId", "raw.conversation_id", "raw.thread_id")
+        if _clean_scalar(v) is None:  # an empty conversation_id must not hide a filled thread_id
+            v, locator = _get(event, "raw.thread_id")
         value = str(_clean_scalar(v)).strip() if _clean_scalar(v) is not None else None
     elif field_name in ("attachment.sha256", "attachment.names"):
         v, locator = _get(event, "raw.attachments")
@@ -184,19 +193,21 @@ def _resolve_field(event: Mapping[str, Any], field_name: str, source_clock: Sour
         locator = "object/raw.content_hash|file_sha256|sha256"
         value = h.lower() if isinstance(h, str) and re.fullmatch(r"[0-9a-fA-F]{64}", h) else None
     elif field_name == "file.name":
-        v, locator = _get(event, "object", "raw.filename", "raw.file_name", "raw.name")
+        # A mail event's "object" is its subject line, not a file.
+        is_mail = str(event.get("action") or "").upper().startswith("EMAIL_")
+        v, locator = _get(event, *(() if is_mail else ("object",)), "raw.filename", "raw.file_name", "raw.name")
         value = normalize_file_object(str(v), action=event.get("action")) if _clean_scalar(v) is not None else None
     elif field_name == "file.mime":
         v, locator = _get(event, "raw.mime_type", "raw.mimeType", "raw.content_type")
         if v is None:
             att, _ = _get(event, "raw.attachments")
-            if isinstance(att, list) and att: v = att[0].get("mimeType") or att[0].get("contentType")
+            if isinstance(att, list) and att: v = att[0].get("mimeType") or att[0].get("contentType") or att[0].get("content_type")
         value = _list_strings(v) or None
     elif field_name == "file.size":
         v, locator = _get(event, "raw.size", "raw.file_size")
         if v is None:
             att, _ = _get(event, "raw.attachments")
-            if isinstance(att, list) and att: v = att[0].get("size")
+            if isinstance(att, list) and att: v = att[0].get("size", att[0].get("size_bytes"))
         try: value = (float(v),) if v is not None and float(v) >= 0 else None
         except (ValueError, TypeError): invalid = True
     elif field_name in ("time.utc", "time.interval"):
@@ -217,7 +228,7 @@ def _resolve_field(event: Mapping[str, Any], field_name: str, source_clock: Sour
     elif field_name == "time.clock_uncertainty_seconds":
         value = source_clock.uncertainty.total_seconds() if source_clock else 0.0; locator = "source_clock.uncertainty"
     elif field_name in ("net.ip", "net.src_ip", "net.dst_ip"):
-        paths = {"net.ip": ("raw.src_ip", "raw.dst_ip", "raw.id.orig_h", "raw.id.resp_h", "ip"),
+        paths = {"net.ip": ("raw.src_ip", "raw.dst_ip", "raw.id.orig_h", "raw.id.resp_h", "ip", "raw.probable_sender_ip"),
                  "net.src_ip": ("raw.src_ip", "raw.id.orig_h"), "net.dst_ip": ("raw.dst_ip", "raw.id.resp_h")}[field_name]
         if field_name == "net.ip":
             vals = [normalize_ip(str(x)) for path in paths for x, _ in [_get(event, path)] if x]
@@ -258,8 +269,8 @@ def _resolve_field(event: Mapping[str, Any], field_name: str, source_clock: Sour
         v, locator = _get(event, "raw.user_agent", "raw.user-agent")
         value = str(_clean_scalar(v)) if _clean_scalar(v) is not None else None
     elif field_name in ("content.subject", "content.body", "content.text"):
-        paths = {"content.subject": ("raw.subject",), "content.body": ("raw.body.content", "raw.body", "raw.text_body"),
-                 "content.text": ("object", "raw.text", "raw.message", "raw.body.content", "raw.body")}[field_name]
+        paths = {"content.subject": ("raw.subject",), "content.body": ("raw.body.content", "raw.body", "raw.text_body", "raw.body_plain"),
+                 "content.text": ("object", "raw.text", "raw.message", "raw.body.content", "raw.body", "raw.body_plain")}[field_name]
         v, locator = _get(event, *paths)
         if isinstance(v, Mapping): v = v.get("content")
         value = str(_clean_scalar(v)) if _clean_scalar(v) is not None else None
