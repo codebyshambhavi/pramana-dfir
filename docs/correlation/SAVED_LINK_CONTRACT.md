@@ -45,7 +45,7 @@ Each persisted link preserves 100% of Shambhavi's `sample_links.json` fields plu
 Returns the live 45-parameter registry directly from `registry_description(load_registry())` (never hardcoded).
 
 **Query Parameters:**
-- `family` *(optional)*: Filter by family (`ARTIFACT`, `NETWORK`, `IDENTITY`, `PROVENANCE`, `TEMPORAL`, `CONTENT`, `CONTRADICTION`)
+- `family` *(optional)*: Filter by family (`ARTIFACT`, `NETWORK`, `IDENTITY`, `PROVENANCE`, `TEMPORAL`, `CONTENT`, `CONTRADICTION`; `TIME` is accepted as an alias for `TEMPORAL`)
 - `enabled_only` *(optional, default `false`)*: Return only currently enabled parameters (`44` of `45`; `USER_AGENT` is disabled).
 
 **Example Response (abbreviated):**

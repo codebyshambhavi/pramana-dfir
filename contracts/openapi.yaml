@@ -1241,6 +1241,98 @@ paths:
         "404":
           description: Claim not found
 
+  /correlation/parameters:
+    get:
+      summary: List all 45 correlation engine parameters and live registry configuration
+      operationId: listCorrelationParameters
+      tags:
+        - correlation
+      parameters:
+        - name: family
+          in: query
+          required: false
+          description: Optional parameter family filter (ARTIFACT, NETWORK, IDENTITY, PROVENANCE, TEMPORAL/TIME, CONTENT, CONTRADICTION)
+          schema:
+            type: string
+        - name: enabled_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Live correlation registry configuration and 45 parameters
+
+  /cases/{case_id}/correlations:
+    get:
+      summary: List persisted PRIMARY and SECONDARY correlation links for a case
+      operationId: listCaseCorrelations
+      tags:
+        - correlation
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: run_id
+          in: query
+          required: false
+          description: Specific analysis run ID (defaults to latest run for the case)
+          schema:
+            type: string
+        - name: relationship_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PRIMARY, SECONDARY]
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: min_score
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1
+        - name: parameter_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: event_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Persisted PRIMARY and SECONDARY correlation links with event lookup map
+        "404":
+          description: Case or run not found
+        "422":
+          description: Invalid filter parameter
+
   /cases/{case_id}/runs/{run_id}/correlations:
     get:
       summary: Inspect candidate and promoted event relationships

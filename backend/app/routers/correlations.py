@@ -7,12 +7,15 @@ Endpoints:
 """
 from __future__ import annotations
 
+import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.auth import require_authenticated_case_access
 from app.db.models import AnalysisRun, Case, CorrelationLink, EventModel, RunSnapshot
+from app.db.runs import _extract_evidence_refs, _extract_parameters_responsible
 from app.db.session import get_db
 from intelligence.correlation.registry import load_registry
 from intelligence.correlation.service import registry_description
@@ -20,10 +23,20 @@ from intelligence.correlation.service import registry_description
 router = APIRouter(tags=["correlation"])
 
 _VALID_REL_TYPES = frozenset({"PRIMARY", "SECONDARY"})
+_FAMILY_ALIASES = {"TIME": "TEMPORAL"}
+
+
+def _enforce_optional_case_auth(
+    case_id: str,
+    authorization: str | None = Header(default=None),
+) -> None:
+    """Enforce bearer-token case authorization when PRAMANA_REQUIRE_API_AUTH=1."""
+    if os.getenv("PRAMANA_REQUIRE_API_AUTH", "").strip().lower() in ("1", "true", "yes"):
+        require_authenticated_case_access(case_id=case_id, authorization=authorization)
 
 
 def _load_run_links(db: Session, run: AnalysisRun) -> list[dict[str, Any]]:
-    """Return persisted correlation links for a run, with snapshot fallback for legacy runs."""
+    """Return persisted correlation links for a run, with normalized snapshot fallback for legacy runs."""
     rows = (
         db.query(CorrelationLink)
         .filter(CorrelationLink.run_id == run.run_id)
@@ -41,7 +54,16 @@ def _load_run_links(db: Session, run: AnalysisRun) -> list[dict[str, Any]]:
     if snap and isinstance(snap.snapshot, dict):
         rels = snap.snapshot.get("relationships")
         if isinstance(rels, list):
-            return [dict(r, run_id=run.run_id) for r in rels if isinstance(r, dict)]
+            normalized: list[dict[str, Any]] = []
+            for r in rels:
+                if not isinstance(r, dict):
+                    continue
+                item = dict(r)
+                item.setdefault("run_id", run.run_id)
+                item.setdefault("parameters_responsible", _extract_parameters_responsible(item))
+                item.setdefault("evidence_refs", _extract_evidence_refs(item))
+                normalized.append(item)
+            return normalized
     return []
 
 
@@ -63,11 +85,15 @@ def list_correlation_parameters(
     desc = registry_description(load_registry())
     raw_params = desc.get("parameters") or []
 
+    norm_family = None
+    if family:
+        norm_family = _FAMILY_ALIASES.get(family.strip().upper(), family.strip().upper())
+
     params: list[dict[str, Any]] = []
     for p in raw_params:
         item = dict(p)
         item["enabled"] = item.get("status") == "ENABLED"
-        if family and str(item.get("family") or "").upper() != family.strip().upper():
+        if norm_family and str(item.get("family") or "").upper() != norm_family:
             continue
         if enabled_only and not item["enabled"]:
             continue
@@ -114,6 +140,7 @@ def list_case_correlations(
     ),
     limit: int = Query(100, ge=1, le=1000, description="Maximum number of links to return"),
     offset: int = Query(0, ge=0, description="Pagination offset"),
+    _auth: None = Depends(_enforce_optional_case_auth),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Return persisted PRIMARY and SECONDARY correlation links for a case."""
@@ -128,7 +155,7 @@ def list_case_correlations(
         norm_type = relationship_type.strip().upper()
         if norm_type not in _VALID_REL_TYPES:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=422,
                 detail=f"Invalid relationship_type '{relationship_type}'; expected PRIMARY or SECONDARY",
             )
     else:

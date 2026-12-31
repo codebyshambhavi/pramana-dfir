@@ -251,7 +251,15 @@ def get_run_correlations(case_id: str, run_id: str, db: Session = Depends(get_db
             detail=f"Run '{run_id}' does not belong to case '{case_id}'",
         )
 
-    events = db.query(EventModel).filter(EventModel.case_id == case_id).all()
+    manifest_ev_ids = [
+        e["evidence_id"]
+        for e in (run.manifest or {}).get("evidence", [])
+        if isinstance(e, dict) and e.get("evidence_id")
+    ]
+    events_q = db.query(EventModel).filter(EventModel.case_id == case_id)
+    if manifest_ev_ids:
+        events_q = events_q.filter(EventModel.evidence_id.in_(manifest_ev_ids))
+    events = events_q.all()
     events_payload = [e.to_dict() for e in events]
 
     all_candidates, promoted = correlate_events(events_payload)
