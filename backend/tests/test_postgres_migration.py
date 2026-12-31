@@ -431,3 +431,82 @@ def test_pg_t8_full_execution_and_reproducibility(pg_engine):
     finally:
         db.close()
 
+
+def test_pg_correlation_link_persistence_and_immutability(pg_engine):
+    """Persisted correlation_link rows are write-once and protected by PostgreSQL triggers."""
+    from app.db.models import CorrelationLink, EventModel, Evidence
+    from app.services.runs import execute_analysis_run
+
+    migrate(pg_engine)
+    db = sessionmaker(bind=pg_engine)()
+    try:
+        ev_row = db.query(Evidence).filter(Evidence.case_id == "CASE-PG").first()
+        assert ev_row is not None
+        attach_sha = "d" * 64
+        # Seed a pair of events sharing an exact content hash so a PRIMARY link forms
+        db.add_all([
+            EventModel(
+                event_id="EV-PG-CORR-1",
+                case_id="CASE-PG",
+                evidence_id=ev_row.evidence_id,
+                artifact_ref="gmail#msg=1",
+                sha256=ev_row.sha256,
+                timestamp=datetime(2026, 10, 18, 2, 17, 0),
+                source="gmail",
+                device="LAPTOP-1",
+                actor="alice@corp.example",
+                action="email_sent",
+                object="archive.tar.gz",
+                ip="10.0.0.1",
+                parser_version="gmail_json@1.1.0",
+                tz_assumption="explicit_offset",
+                family="gmail",
+                raw={"attachments": [{"filename": "archive.tar.gz", "sha256": attach_sha}]},
+            ),
+            EventModel(
+                event_id="EV-PG-CORR-2",
+                case_id="CASE-PG",
+                evidence_id=ev_row.evidence_id,
+                artifact_ref="pst#item=2",
+                sha256=ev_row.sha256,
+                timestamp=datetime(2026, 10, 18, 2, 18, 0),
+                source="pst",
+                device="LAPTOP-1",
+                actor="alice@corp.example",
+                action="email_sent",
+                object="archive.tar.gz",
+                ip="10.0.0.1",
+                parser_version="pst_parser@1.1.0",
+                tz_assumption="explicit_offset",
+                family="pst",
+                raw={"attachments": [{"filename": "archive.tar.gz", "sha256": attach_sha}]},
+            ),
+        ])
+        db.commit()
+
+        run_res = execute_analysis_run(
+            db,
+            case_id="CASE-PG",
+            engine_version="pramana-engine@1.0.0",
+            assumptions={"case_timezone": "UTC"},
+        )
+        db.commit()
+        run_id = run_res["run_id"]
+
+        rows = db.query(CorrelationLink).filter(CorrelationLink.run_id == run_id).all()
+        assert len(rows) >= 1
+
+        # PostgreSQL trigger blocks UPDATE and DELETE on correlation_link
+        with pytest.raises(DBAPIError, match="PRAMANA"):
+            db.execute(
+                text("UPDATE correlation_link SET explanation = 'tampered' WHERE run_id = :r"),
+                {"r": run_id},
+            )
+        db.rollback()
+
+        with pytest.raises(DBAPIError, match="PRAMANA"):
+            db.execute(text("DELETE FROM correlation_link WHERE run_id = :r"), {"r": run_id})
+        db.rollback()
+    finally:
+        db.close()
+
