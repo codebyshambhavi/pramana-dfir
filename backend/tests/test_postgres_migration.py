@@ -496,7 +496,7 @@ def test_pg_correlation_link_persistence_and_immutability(pg_engine):
         rows = db.query(CorrelationLink).filter(CorrelationLink.run_id == run_id).all()
         assert len(rows) >= 1
 
-        # PostgreSQL trigger blocks UPDATE and DELETE on correlation_link
+        # 1. PostgreSQL trigger blocks UPDATE on correlation_link
         with pytest.raises(DBAPIError, match="PRAMANA"):
             db.execute(
                 text("UPDATE correlation_link SET explanation = 'tampered' WHERE run_id = :r"),
@@ -504,9 +504,56 @@ def test_pg_correlation_link_persistence_and_immutability(pg_engine):
             )
         db.rollback()
 
+        # 2. PostgreSQL trigger blocks DELETE on correlation_link
         with pytest.raises(DBAPIError, match="PRAMANA"):
             db.execute(text("DELETE FROM correlation_link WHERE run_id = :r"), {"r": run_id})
         db.rollback()
+
+        # 3. PostgreSQL trigger blocks TRUNCATE on correlation_link
+        with pytest.raises(DBAPIError, match="PRAMANA"):
+            db.execute(text("TRUNCATE TABLE correlation_link"))
+        db.rollback()
+
+        # 4. PostgreSQL trigger blocks post-seal INSERT into correlation_link
+        with pytest.raises(DBAPIError, match="PRAMANA"):
+            db.execute(
+                text(
+                    "INSERT INTO correlation_link "
+                    "(run_id, relationship_id, case_id, source_event_id, target_event_id, "
+                    "relationship_type, status, anchor_type, anchors, feature_contributions, "
+                    "counter_signals, parameters_responsible, evidence_refs, explanation, created_at) "
+                    "VALUES (:r, 'rel_post_seal', 'CASE-PG', 'EV-PG-CORR-1', 'EV-PG-CORR-2', "
+                    "'PRIMARY', 'VALIDATED_DIRECT', '[]'::json, '[]'::json, '[]'::json, "
+                    "'[]'::json, '[]'::json, '[]'::json, 'late insert', NOW())"
+                ),
+                {"r": run_id},
+            )
+        db.rollback()
+
+        # 5. Same deterministic relationship_id can be persisted cleanly in a second immutable run
+        run_res2 = execute_analysis_run(
+            db,
+            case_id="CASE-PG",
+            engine_version="pramana-engine@1.0.0",
+            assumptions={"case_timezone": "UTC"},
+        )
+        db.commit()
+        rows2 = db.query(CorrelationLink).filter(CorrelationLink.run_id == run_res2["run_id"]).all()
+        assert {r.relationship_id for r in rows2} == {r.relationship_id for r in rows}
+
+        # 6. Transaction rollback leaves correlation_link count unchanged
+        before_count = db.query(CorrelationLink).count()
+        try:
+            execute_analysis_run(
+                db,
+                case_id="CASE-PG",
+                engine_version="pramana-engine@1.0.0",
+                assumptions={"case_timezone": "UTC"},
+            )
+            raise RuntimeError("simulated abort before commit")
+        except RuntimeError:
+            db.rollback()
+        assert db.query(CorrelationLink).count() == before_count
     finally:
         db.close()
 

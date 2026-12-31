@@ -28,7 +28,13 @@ from app.db.models import (
     RunSnapshot,
     SourceCoverage,
 )
-from app.db.runs import create_analysis_run, derive_parser_versions, manifest_evidence
+from app.db.runs import (
+    _extract_evidence_refs,
+    _extract_parameters_responsible,
+    create_analysis_run,
+    derive_parser_versions,
+    manifest_evidence,
+)
 from intelligence.claims import generate_claims
 from intelligence.correlation.registry import DEFAULT_REGISTRY_VERSION, load_registry
 from intelligence.correlation.service import correlate_case_events
@@ -51,42 +57,6 @@ def _get_default_registry():
     if _CACHED_DEFAULT_REGISTRY is None:
         _CACHED_DEFAULT_REGISTRY = load_registry()
     return _CACHED_DEFAULT_REGISTRY
-
-
-_CORRELATION_SOURCES = frozenset({"gmail", "outlook", "pst", "zeek", "pcap"})
-_CORRELATION_RAW_KEYS = frozenset({
-    "message_id",
-    "in_reply_to",
-    "references",
-    "zeek_uid",
-    "uid",
-    "flow_id",
-    "community_id",
-    "packet_number",
-    "frame_number",
-    "source_locator",
-    "attachment_sha256",
-    "parent_message_id",
-})
-
-
-def _should_auto_correlate_relationships(
-    events_payload: Sequence[Mapping[str, Any]],
-    case_assumptions: Mapping[str, Any],
-) -> bool:
-    """Return True when events carry Event v1.1 / correlation-architecture fields or explicit opt-in."""
-    if case_assumptions.get("enable_correlation_engine"):
-        return True
-    for ev in events_payload:
-        src = str(ev.get("source") or "").strip().lower()
-        if src in _CORRELATION_SOURCES:
-            return True
-        if ev.get("source_locator") or ev.get("event_type") or ev.get("extraction_quality"):
-            return True
-        raw = ev.get("raw")
-        if isinstance(raw, Mapping) and any(k in raw for k in _CORRELATION_RAW_KEYS):
-            return True
-    return False
 
 
 def build_module_versions(
@@ -437,6 +407,13 @@ def execute_analysis_run(
         edges_by_claim.setdefault(edge["claim_id"], []).append(edge)
     for c_row in claim_rows:
         c_row["edges"] = edges_by_claim.get(c_row["claim_id"], [])
+
+    # Attach canonical run_id, parameters_responsible, and evidence_refs so snapshot and
+    # relational correlation_link rows stay structurally aligned.
+    for rel in relationships_payload:
+        rel["run_id"] = target_run_id
+        rel["parameters_responsible"] = _extract_parameters_responsible(rel)
+        rel["evidence_refs"] = _extract_evidence_refs(rel)
 
     # Load and preserve active templates
     templates_used = load_templates()
@@ -1156,12 +1133,42 @@ def verify_run_reproducibility(db: Session, run: AnalysisRun | str) -> dict[str,
                         )
             reconstruction_match = recon_all_match
 
+        # Cross-check relational correlation_link rows against RunSnapshot.snapshot["relationships"]
+        # so relational persistence and snapshot JSON cannot silently diverge.
+        correlation_links_match = True
+        persisted_corr_rows = (
+            db.query(CorrelationLink)
+            .filter(CorrelationLink.run_id == run.run_id)
+            .order_by(CorrelationLink.relationship_id.asc())
+            .all()
+        )
+        snap_rels = snapshot_data.get("relationships")
+        if isinstance(snap_rels, list) and persisted_corr_rows:
+            def _corr_sig(item: Mapping[str, Any]) -> tuple[str, str, str, str, float | None]:
+                sc = item.get("score")
+                return (
+                    str(item.get("relationship_id") or ""),
+                    str(item.get("relationship_type") or "").upper(),
+                    str(item.get("source_event_id") or ""),
+                    str(item.get("target_event_id") or ""),
+                    round(float(sc), 6) if sc is not None else None,
+                )
+
+            db_sigs = sorted(_corr_sig(row.to_dict()) for row in persisted_corr_rows)
+            snap_sigs = sorted(_corr_sig(r) for r in snap_rels if isinstance(r, Mapping))
+            if db_sigs != snap_sigs:
+                correlation_links_match = False
+                replay_discrepancies.append(
+                    f"Persisted correlation_link rows ({len(db_sigs)}) diverge from RunSnapshot relationships ({len(snap_sigs)})"
+                )
+
         replay_verified = (
             ranking_hash_match
             and ranking_order_match
             and h0_residual_match
             and hypotheses_match
             and reconstruction_match
+            and correlation_links_match
         )
 
         historical_replay = {
@@ -1173,6 +1180,7 @@ def verify_run_reproducibility(db: Session, run: AnalysisRun | str) -> dict[str,
             "h0_residual_match": h0_residual_match,
             "hypotheses_match": hypotheses_match,
             "reconstruction_match": reconstruction_match,
+            "correlation_links_match": correlation_links_match,
             "snapshot_source": snapshot_source,
             "snapshot_authoritative": snapshot_authoritative,
             "discrepancies": replay_discrepancies,

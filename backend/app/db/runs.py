@@ -133,21 +133,34 @@ def build_correlation_link_rows(
     seen_ids: set[str] = set()
     for link in links:
         rel_id = str(link.get("relationship_id") or "").strip()
-        if not rel_id or rel_id in seen_ids:
-            continue
+        if not rel_id:
+            raise RunValidationError("correlation link is missing relationship_id")
+        if rel_id in seen_ids:
+            raise RunValidationError(f"duplicate correlation link relationship_id {rel_id!r} within run {run_id}")
         seen_ids.add(rel_id)
         rel_case = str(link.get("case_id") or case_id).strip()
         if rel_case != case_id:
             raise RunValidationError(
                 f"correlation link {rel_id} belongs to case {rel_case}, expected {case_id}"
             )
+        rel_type = str(link["relationship_type"]).strip().upper()
+        if rel_type not in ("PRIMARY", "SECONDARY"):
+            raise RunValidationError(
+                f"correlation link {rel_id} has invalid relationship_type {link.get('relationship_type')!r}"
+            )
+        src_ev = str(link["source_event_id"]).strip()
+        dst_ev = str(link["target_event_id"]).strip()
+        if not src_ev or not dst_ev or src_ev == dst_ev:
+            raise RunValidationError(
+                f"correlation link {rel_id} must reference two distinct non-empty event IDs"
+            )
         rows.append({
             "run_id": run_id,
             "relationship_id": rel_id,
             "case_id": case_id,
-            "source_event_id": str(link["source_event_id"]),
-            "target_event_id": str(link["target_event_id"]),
-            "relationship_type": str(link["relationship_type"]).upper(),
+            "source_event_id": src_ev,
+            "target_event_id": dst_ev,
+            "relationship_type": rel_type,
             "status": str(link.get("status") or link.get("review_status") or "UNKNOWN"),
             "confidence": link.get("confidence"),
             "score": float(link["score"]) if link.get("score") is not None else None,
