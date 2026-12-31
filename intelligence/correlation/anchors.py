@@ -120,7 +120,8 @@ def evaluate_anchors(a: Mapping[str, Any], b: Mapping[str, Any], registry: Regis
 def _index_values(event: Mapping[str, Any], index: str) -> tuple[str, ...]:
     mapping = {
         "file_hash": ("file.sha256",), "attachment_hash": ("attachment.sha256",),
-        "message_id": ("message.id",), "message_reference": ("message.references",),
+        # A reply only meets its parent if the parent's own ID is in the reference bucket too.
+        "message_id": ("message.id",), "message_reference": ("message.references", "message.id"),
         "thread_id": ("thread.id",), "session_id": ("net.session_id",),
         "account": ("account.id",), "email": ("actor.email",), "username": ("actor.username",),
         "domain": ("net.domain", "content.url_domains"), "ip": ("net.ip",),

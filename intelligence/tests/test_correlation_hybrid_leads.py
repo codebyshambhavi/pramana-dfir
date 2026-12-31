@@ -38,3 +38,11 @@ def test_hybrid_primary_wins_and_every_link_says_who_decided():
     context = {"ev": {"status": "ACTIVE", "verify_state": "VERIFIED"}}
     links = hybrid_relationships(events, load_registry(), evidence_context=context)
     assert [(x["relationship_type"], x["decided_by"]) for x in links] == [("PRIMARY", "registry_anchor")]
+
+
+def test_lead_reaches_app_findings_marked_unverified():
+    from intelligence import analyze
+
+    events = [_event("a"), _event("b", actor="ravi", device="lt-2")]
+    [lead] = [f for f in analyze(events) if f["claim"].startswith("Unverified lead")]
+    assert lead["type"] == "contradiction" and lead["confidence"] == 0.3 and lead["needs_human_review"]
