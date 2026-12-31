@@ -21,6 +21,7 @@ from app.db.models import (
     Case,
     Claim,
     ClaimEdge,
+    CorrelationLink,
     EventModel,
     Evidence,
     HypothesisEval,
@@ -363,7 +364,8 @@ def execute_analysis_run(
     events_payload = [e.to_dict() for e in events]
     events_by_id = {e["event_id"]: e for e in events_payload if "event_id" in e}
 
-    # 3a. Execute Shambhavi's versioned correlation engine (or validate explicit relationships)
+    # 3a. Execute Shambhavi's versioned 45-parameter correlation engine on every run
+    #     (or validate explicitly supplied relationships).
     registry = _get_default_registry()
     resolved_corr_config_version = correlation_config_version or registry.config_version
     resolved_corr_registry_version = registry.registry_version
@@ -374,7 +376,7 @@ def execute_analysis_run(
             validate_relationship_payload(r, expected_case_id=case_id, events_by_id=events_by_id)
             for r in relationships
         ]
-    elif _should_auto_correlate_relationships(events_payload, case_assumptions):
+    elif events_payload:
         ev_rows = (
             db.query(Evidence)
             .filter(Evidence.case_id == case_id, Evidence.evidence_id.in_(list(active_ev_ids)))
@@ -382,26 +384,28 @@ def execute_analysis_run(
         )
         evidence_context = {
             ev.evidence_id: {
-                "status": ev.status or "ACTIVE",
-                "verify_state": ev.verify_state or "VERIFIED",
+                "evidence_id": ev.evidence_id,
+                "source_type": ev.source_type,
+                "filename": ev.filename,
                 "sha256": ev.sha256,
+                "status": ev.status or EVIDENCE_ACTIVE,
+                "verify_state": ev.verify_state,
+                "acquisition_method": ev.acquisition_method,
+                "parent_evidence_id": ev.parent_evidence_id,
+                "source_locator": ev.source_locator,
             }
             for ev in ev_rows
         }
-        try:
-            corr_res = correlate_case_events(
-                case_id,
-                events_payload,
-                registry,
-                evidence_context=evidence_context,
-            )
-            relationships_payload = [
-                validate_relationship_payload(r, expected_case_id=case_id, events_by_id=events_by_id)
-                for r in corr_res.relationships
-            ]
-        except Exception as exc:
-            logger.warning(f"Correlation engine evaluation skipped due to event input format: {exc}")
-            relationships_payload = []
+        corr_res = correlate_case_events(
+            case_id,
+            events_payload,
+            registry,
+            evidence_context=evidence_context,
+        )
+        relationships_payload = [
+            validate_relationship_payload(r, expected_case_id=case_id, events_by_id=events_by_id)
+            for r in corr_res.relationships
+        ]
     else:
         relationships_payload = []
 
@@ -534,13 +538,14 @@ def execute_analysis_run(
         "templates": template_dicts,
     }
 
-    # 7. Persist write-once analysis run with ranking_hash and snapshot
+    # 7. Persist write-once analysis run with ranking_hash, correlation links, and snapshot
     run = create_analysis_run(
         db,
         case_id=case_id,
         engine_version=engine_version,
         assumptions=case_assumptions,
         claims=claim_specs,
+        correlation_links=relationships_payload,
         parent_run_id=parent_run_id,
         ranking_hash=hyp_result.ranking_hash,
         run_id=target_run_id,
@@ -727,7 +732,16 @@ def get_run_details(db: Session, run_id: str, verify: bool = False) -> dict[str,
     started_at_iso = (snapshot_data.get("started_at") if snapshot_data else None) or created_iso
     completed_at_iso = (snapshot_data.get("completed_at") if snapshot_data else None) or created_iso
     run_status = (snapshot_data.get("status") if snapshot_data and snapshot_data.get("status") else "COMPLETED")
-    relationships_list = (snapshot_data.get("relationships", []) if snapshot_data else [])
+    persisted_link_rows = (
+        db.query(CorrelationLink)
+        .filter(CorrelationLink.run_id == run.run_id)
+        .order_by(CorrelationLink.relationship_type.asc(), CorrelationLink.relationship_id.asc())
+        .all()
+    )
+    if persisted_link_rows:
+        relationships_list = [row.to_dict() for row in persisted_link_rows]
+    else:
+        relationships_list = (snapshot_data.get("relationships", []) if snapshot_data else [])
     h0_data = snapshot_data.get("h0_residual") if snapshot_data else None
     output_manifest_hash = (
         snapshot_data.get("output_manifest_hash")

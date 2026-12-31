@@ -65,6 +65,9 @@ def analyze_case(id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     manifest = manifest_evidence(db, id)
     run_id = None
     claims_count = 0
+    relationships_count = 0
+    primary_links_count = 0
+    secondary_links_count = 0
     if manifest:
         assumptions = {"case_timezone": os.getenv("PRAMANA_INTEL_TIMEZONE", "UTC")}
         run_res = execute_analysis_run(
@@ -75,6 +78,10 @@ def analyze_case(id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
         )
         run_id = run_res["run_id"]
         claims_count = run_res["claims_count"]
+        rels = run_res.get("relationships") or []
+        relationships_count = len(rels)
+        primary_links_count = sum(1 for r in rels if r.get("relationship_type") == "PRIMARY")
+        secondary_links_count = sum(1 for r in rels if r.get("relationship_type") == "SECONDARY")
 
     created_count = 0
     for f in findings_data:
@@ -101,6 +108,9 @@ def analyze_case(id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
         "findings_created": created_count,
         "run_id": run_id,
         "claims_created": claims_count,
+        "relationships_count": relationships_count,
+        "primary_links_count": primary_links_count,
+        "secondary_links_count": secondary_links_count,
     }
 
 

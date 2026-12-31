@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from sqlalchemy import insert
 from sqlalchemy.orm import Session
@@ -41,6 +41,7 @@ from app.db.models import (
     Case,
     Claim,
     ClaimEdge,
+    CorrelationLink,
     EventModel,
     Evidence,
     RunSnapshot,
@@ -88,6 +89,86 @@ def derive_parser_versions(db: Session, evidence_ids: Sequence[str]) -> dict[str
     return {"known": known, "unknown_evidence_ids": unknown}
 
 
+def _extract_parameters_responsible(link: Mapping[str, Any]) -> list[str]:
+    """Collect sorted distinct parameter IDs responsible for a correlation link."""
+    params: set[str] = set()
+    for group_key in ("anchors", "feature_contributions", "counter_signals"):
+        for item in link.get(group_key) or ():
+            if isinstance(item, Mapping):
+                pid = item.get("parameter_id")
+                if isinstance(pid, str) and pid.strip():
+                    # For anchors, only include anchored (not rejected) parameters as responsible
+                    if group_key == "anchors" and item.get("status") not in (None, "ANCHORED"):
+                        continue
+                    params.add(pid.strip())
+    return sorted(params)
+
+
+def _extract_evidence_refs(link: Mapping[str, Any]) -> list[str]:
+    """Collect sorted distinct evidence_id references from evidence_refs and evidence_pointers."""
+    refs: set[str] = set()
+    for ref in link.get("evidence_refs") or ():
+        if isinstance(ref, str) and ref.strip():
+            refs.add(ref.strip())
+    pointers = link.get("evidence_pointers")
+    if isinstance(pointers, Mapping):
+        for side in ("source", "target"):
+            side_obj = pointers.get(side)
+            if isinstance(side_obj, Mapping):
+                evid = side_obj.get("evidence_id")
+                if isinstance(evid, str) and evid.strip():
+                    refs.add(evid.strip())
+    return sorted(refs)
+
+
+def build_correlation_link_rows(
+    *,
+    run_id: str,
+    case_id: str,
+    links: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build write-once CorrelationLink row dicts for persistence in one run."""
+    now = utc_now()
+    rows: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for link in links:
+        rel_id = str(link.get("relationship_id") or "").strip()
+        if not rel_id or rel_id in seen_ids:
+            continue
+        seen_ids.add(rel_id)
+        rel_case = str(link.get("case_id") or case_id).strip()
+        if rel_case != case_id:
+            raise RunValidationError(
+                f"correlation link {rel_id} belongs to case {rel_case}, expected {case_id}"
+            )
+        rows.append({
+            "run_id": run_id,
+            "relationship_id": rel_id,
+            "case_id": case_id,
+            "source_event_id": str(link["source_event_id"]),
+            "target_event_id": str(link["target_event_id"]),
+            "relationship_type": str(link["relationship_type"]).upper(),
+            "status": str(link.get("status") or link.get("review_status") or "UNKNOWN"),
+            "confidence": link.get("confidence"),
+            "score": float(link["score"]) if link.get("score") is not None else None,
+            "anchor_type": list(link.get("anchor_type") or []),
+            "anchors": list(link.get("anchors") or []),
+            "feature_contributions": list(link.get("feature_contributions") or []),
+            "counter_signals": list(link.get("counter_signals") or []),
+            "parameters_responsible": _extract_parameters_responsible(link),
+            "evidence_refs": _extract_evidence_refs(link),
+            "evidence_pointers": link.get("evidence_pointers"),
+            "explanation": str(link.get("explanation") or ""),
+            "registry_version": link.get("registry_version"),
+            "registry_hash": link.get("registry_hash"),
+            "config_version": link.get("config_version"),
+            "calibration_status": link.get("calibration_status"),
+            "thresholds": link.get("thresholds"),
+            "created_at": now,
+        })
+    return rows
+
+
 def create_analysis_run(
     db: Session,
     case_id: str,
@@ -95,6 +176,7 @@ def create_analysis_run(
     engine_version: str,
     assumptions: dict[str, Any],
     claims: Sequence[ClaimSpec] = (),
+    correlation_links: Sequence[Mapping[str, Any]] = (),
     parent_run_id: str | None = None,
     ranking_hash: str | None = None,
     run_id: str | None = None,
@@ -149,10 +231,17 @@ def create_analysis_run(
     }
 
     db.flush()  # nothing else pending may interleave with the ordered inserts below
+    link_rows = build_correlation_link_rows(
+        run_id=run_id,
+        case_id=case_id,
+        links=correlation_links,
+    )
     if edge_rows:
         db.execute(insert(ClaimEdge.__table__), edge_rows)
     if claim_rows:
         db.execute(insert(Claim.__table__), claim_rows)
+    if link_rows:
+        db.execute(insert(CorrelationLink.__table__), link_rows)
     if snapshot_data is not None:
         snap_row = {
             "run_id": run_id,
