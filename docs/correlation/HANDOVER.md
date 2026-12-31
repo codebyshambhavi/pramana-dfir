@@ -18,6 +18,7 @@ synthetic MBOX, analyze. The run saved 20 links (9 primary, 11 secondary) and ve
 - Decide whether to use `hybrid.py` (old engine decides secondary links). It is not wired in.
 
 ## Saiesha
+- The upload box still rejects `.pst` and `.mbox` (`ACCEPTED_EXTENSIONS` in `features/vault/model.ts`).
 - Correlation tab: read `relationships` from `GET /runs/{run_id}`; sample in `sample_links.json`.
 - This mailbox gives links but 0 findings and 0 claims, so the current screens look empty for it.
 - Large cases give thousands of secondary links: add filters or paging.
