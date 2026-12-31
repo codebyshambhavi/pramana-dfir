@@ -46,8 +46,8 @@ from sqlalchemy.engine import Connection, Engine
 
 from app.db.models import EVIDENCE_STATUSES, REPORT_DECISIONS, VERIFY_STATES
 
-RUN_TABLES = ("analysis_run", "claim", "claim_edge", "hypothesis_eval", "source_coverage", "run_snapshots")
-RUN_CHILD_TABLES = ("claim", "claim_edge", "hypothesis_eval", "source_coverage", "run_snapshots")
+RUN_TABLES = ("analysis_run", "claim", "claim_edge", "hypothesis_eval", "source_coverage", "correlation_link", "run_snapshots")
+RUN_CHILD_TABLES = ("claim", "claim_edge", "hypothesis_eval", "source_coverage", "correlation_link", "run_snapshots")
 
 
 @event.listens_for(Engine, "connect")
@@ -185,6 +185,12 @@ CREATE TRIGGER trg_analysis_run_validate AFTER INSERT ON analysis_run BEGIN
        SELECT 1 FROM events ev, json_each(NEW.manifest, '$.evidence') m
         WHERE ev.event_id = g.ref_id AND ev.case_id = NEW.case_id
           AND ev.evidence_id = json_extract(m.value, '$.evidence_id')));
+  SELECT RAISE(ABORT, 'PRAMANA: correlation links must belong to the run case with valid type and distinct events')
+   WHERE EXISTS (
+     SELECT 1 FROM correlation_link l WHERE l.run_id = NEW.run_id
+        AND (l.case_id <> NEW.case_id
+             OR l.relationship_type NOT IN ('PRIMARY', 'SECONDARY')
+             OR l.source_event_id = l.target_event_id));
 END"""))
     return t
 
@@ -256,6 +262,14 @@ BEGIN
           WHERE ev.event_id = g.ref_id AND ev.case_id = NEW.case_id
             AND ev.evidence_id = m ->> 'evidence_id')) THEN
     RAISE EXCEPTION 'PRAMANA: event edge must target an event of manifest evidence'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF EXISTS (
+       SELECT 1 FROM correlation_link l WHERE l.run_id = NEW.run_id
+          AND (l.case_id <> NEW.case_id
+               OR l.relationship_type NOT IN ('PRIMARY', 'SECONDARY')
+               OR l.source_event_id = l.target_event_id)) THEN
+    RAISE EXCEPTION 'PRAMANA: correlation links must belong to the run case with valid type and distinct events'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   RETURN NULL;

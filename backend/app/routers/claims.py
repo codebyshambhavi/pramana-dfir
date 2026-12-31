@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.claims import claim_lineage
-from app.db.models import AnalysisRun, Case, Claim, EventModel, Evidence
+from app.db.models import AnalysisRun, Case, Claim, CorrelationLink, EventModel, Evidence, RunSnapshot
 from app.db.runs import create_analysis_run, manifest_evidence
 from app.db.session import get_db
 from app.services.runs import (
@@ -251,14 +251,45 @@ def get_run_correlations(case_id: str, run_id: str, db: Session = Depends(get_db
             detail=f"Run '{run_id}' does not belong to case '{case_id}'",
         )
 
-    events = db.query(EventModel).filter(EventModel.case_id == case_id).all()
+    manifest_ev_ids = [
+        e["evidence_id"]
+        for e in (run.manifest or {}).get("evidence", [])
+        if isinstance(e, dict) and e.get("evidence_id")
+    ]
+    events_q = db.query(EventModel).filter(EventModel.case_id == case_id)
+    if manifest_ev_ids:
+        events_q = events_q.filter(EventModel.evidence_id.in_(manifest_ev_ids))
+    events = events_q.all()
     events_payload = [e.to_dict() for e in events]
 
     all_candidates, promoted = correlate_events(events_payload)
 
+    persisted_links = (
+        db.query(CorrelationLink)
+        .filter(CorrelationLink.run_id == run_id)
+        .order_by(CorrelationLink.relationship_type.asc(), CorrelationLink.relationship_id.asc())
+        .all()
+    )
+    if persisted_links:
+        relationships_out = [row.to_dict() for row in persisted_links]
+    else:
+        snap = db.get(RunSnapshot, run_id)
+        relationships_out = (
+            list(snap.snapshot.get("relationships", []))
+            if snap and isinstance(snap.snapshot, dict)
+            else []
+        )
+
+    primary_count = sum(1 for r in relationships_out if r.get("relationship_type") == "PRIMARY")
+    secondary_count = sum(1 for r in relationships_out if r.get("relationship_type") == "SECONDARY")
+
     return {
         "run_id": run_id,
         "case_id": case_id,
+        "relationships_count": len(relationships_out),
+        "primary_count": primary_count,
+        "secondary_count": secondary_count,
+        "relationships": relationships_out,
         "total_candidates_evaluated": len(all_candidates),
         "promoted_count": len(promoted),
         "promoted_relationships": [p.to_dict() for p in promoted],

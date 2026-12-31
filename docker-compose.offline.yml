@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pramana}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pramana_offline}
+      POSTGRES_DB: ${POSTGRES_DB:-pramana}
+    volumes:
+      - pgdata_offline:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pramana} -d ${POSTGRES_DB:-pramana}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://pramana:pramana_offline@db:5432/pramana}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/data/uploads}
+      PYTHONPATH: /app/backend:/app/evidence-engine:/app/intelligence:/app
+      DEMO_MODE: ${DEMO_MODE:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads_offline:/data/uploads
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/health\")' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:5173"
+
+volumes:
+  pgdata_offline:
+  uploads_offline:

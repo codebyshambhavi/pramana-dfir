@@ -55,3 +55,6 @@ Thumbs.db
 *.pst
 *.mbox
 pairs*.csv
+
+# Offline runtime data
+.offline-data/
