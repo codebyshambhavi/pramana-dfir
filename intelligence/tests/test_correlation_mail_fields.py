@@ -47,3 +47,21 @@ def test_only_the_real_reply_is_primary(tmp_path):
     primary = [{by_id[r["source_event_id"]], by_id[r["target_event_id"]]}
                for r in result.relationships if r["relationship_type"] == "PRIMARY"]
     assert primary == [{"<m1@demo.test>", "<m2@demo.test>"}]
+
+
+def test_reply_hours_later_from_another_sender_is_still_primary():
+    def event(name, hour, **raw):
+        return {"case_id": "C", "event_id": name, "evidence_id": "ev", "source": "gmail",
+                "timestamp": f"2027-01-05T{hour:02d}:00:00+00:00", "actor": f"{name}@demo.test",
+                "action": "EMAIL_MESSAGE", "raw": raw}
+
+    events = [event("a", 1, message_id="<a@demo.test>"),
+              event("b", 9, message_id="<b@demo.test>", in_reply_to="<a@demo.test>")]
+    result = correlate_relationships(events, load_registry(),
+                                     evidence_context={"ev": {"status": "ACTIVE", "verify_state": "VERIFIED"}})
+    assert [r["relationship_type"] for r in result.relationships] == ["PRIMARY"]
+
+
+def test_header_ip_claims_are_read():
+    event = {"event_id": "a", "source": "gmail", "raw": {"header_ip_claims": [{"ip": "203.0.113.66"}]}}
+    assert resolve_field(event, "net.ip").value == ("203.0.113.66",)

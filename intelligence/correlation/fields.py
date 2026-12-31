@@ -233,6 +233,11 @@ def _resolve_field(event: Mapping[str, Any], field_name: str, source_clock: Sour
         if field_name == "net.ip":
             vals = [normalize_ip(str(x)) for path in paths for x, _ in [_get(event, path)] if x]
             value = tuple(sorted(set(x for x in vals if x))) or None
+            # Mail: addresses claimed in the headers (forgeable, so contextual evidence only).
+            claims, _ = _get(event, "raw.header_ip_claims")
+            if isinstance(claims, list):
+                found = {normalize_ip(str(c.get("ip"))) for c in claims if isinstance(c, Mapping) and c.get("ip")}
+                value = tuple(sorted(set(value or ()) | {x for x in found if x})) or None
             locator = "raw network endpoint fields"
         else:
             v, locator = _get(event, *paths)

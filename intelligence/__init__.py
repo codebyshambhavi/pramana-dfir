@@ -18,6 +18,7 @@ from .anomalies import find_anomalies
 from .authenticity import score_image
 from .claims import generate_claims
 from .contradictions import find_contradictions
+from .correlation.leads import possible_attribution_conflicts
 from .correlate import correlate, correlate_events, generate_candidates
 from .entities import (
     extract_canonical_entities,
@@ -56,6 +57,28 @@ def _merge_findings(*groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [merged[key] for key in sorted(merged)]
 
 
+def _lead_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Name-only attribution conflicts, shown as low-confidence items to check.
+
+    Deliberately not part of ``find_contradictions``: these never become claims.
+    """
+    known = common.extract_event_ids(events)
+    return [
+        common.make_finding(
+            case_id=lead["case_id"],
+            finding_type="contradiction",
+            rule_id="possible_attribution_conflict",
+            claim="Unverified lead: " + lead["reason"],
+            confidence=0.3,
+            evidence_event_ids=lead["event_ids"],
+            reasoning="Only the file name matches. This is not proof that the records describe the same file.",
+            known_event_ids=known,
+            needs_human_review=True,
+        )
+        for lead in possible_attribution_conflicts(events)
+    ]
+
+
 def analyze(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Run the complete deterministic Role 2 intelligence pipeline."""
     if not events:
@@ -70,6 +93,7 @@ def analyze(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         correlation_findings
         + anomaly_findings
         + contradiction_findings
+        + _lead_findings(events)
     )
 
     # Authenticity triage applies only when image Events exist.

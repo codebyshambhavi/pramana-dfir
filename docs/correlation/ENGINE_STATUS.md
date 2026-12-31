@@ -90,3 +90,33 @@ A real PST or MBOX has still not been tested, and accuracy is still not measured
 
 For labelling, the mailbox needs at least 20 distinct messages, including unrelated ones:
 6 messages give only 15 pairs.
+
+## Update 31 Dec 2026: measured on a labelled synthetic mailbox
+
+Anupriya's mailbox: 24 messages, 276 labelled pairs, 62 linked. Invented data, not real mail.
+The mailbox and key are not in this repo. Reproduce with
+`python scripts/correlation/evaluate_mailbox.py <mailbox.mbox> <answer_key_pairs.csv>`.
+
+Two bugs found and fixed first: a reply only met its parent within 10 minutes or with a shared sender,
+and header IP addresses were not read. All pairs: precision 35% to 75%, recall 11/62 to 15/62.
+
+**Held-out half (138 pairs), cut-off 0.35 chosen on the dev half:**
+
+| Measure | Precision | Recall |
+|---|---|---|
+| Direct links, new engine | 64% (7/11) | 23% (7/31) |
+| Grouped (A-B and B-C counts A-C), new engine | 39% (20/51) | 65% (20/31) |
+| Old engine | no links | 0% |
+
+Weights fitted on the dev half raised recall on some splits only by losing precision, so they are unchanged.
+The nine primary links are all correct.
+
+Read these with care: the bugs were found by looking at errors over all pairs, so the held-out half is
+not fully unseen; both halves share emails; one incident holds most of the linked pairs; and another
+split can move direct recall between 13% and 35%.
+
+The answer key links emails of one incident even where nothing direct connects them (same invoice
+number only, or a payment note with no shared ID), which the 45 parameters cannot see.
+
+Name-only attribution conflicts now appear in the app's findings as "Unverified lead" (confidence 0.3).
+The benchmark's claim-based contradiction score is still 0 of 10.
