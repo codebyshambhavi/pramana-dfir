@@ -67,14 +67,19 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run PostgreSQL migration, guard, and safety tests
+      - name: Run PostgreSQL migration, guard, and safety tests (zero skips allowed)
         env:
           PRAMANA_TEST_PG_URL: postgresql+psycopg2://postgres:pramana_ci_test_password@localhost:5432/pramana_test
           PRAMANA_TEST_PG_DISPOSABLE: "1"
         run: |
+          set -o pipefail
           python -m pytest \
             backend/tests/test_postgres_migration.py \
-            backend/tests/test_postgres_safety.py -v
+            backend/tests/test_postgres_safety.py -ra -v | tee pg_pytest.log
+          if grep -E "^SKIPPED | [0-9]+ skipped" pg_pytest.log; then
+            echo "ERROR: PostgreSQL CI job must execute all PostgreSQL tests with zero skips." >&2
+            exit 1
+          fi
 
   frontend-build:
     name: Frontend TypeScript & Vite Build

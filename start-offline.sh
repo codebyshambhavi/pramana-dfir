@@ -75,6 +75,8 @@ stop_services() {
     if [[ -f "$PID_DIR/${svc}.pid" ]]; then
       pid="$(cat "$PID_DIR/${svc}.pid")"
       if kill -0 "$pid" 2>/dev/null; then
+        # Terminate child processes (e.g. vite spawned under npm) before parent
+        pkill -P "$pid" 2>/dev/null || true
         kill "$pid" 2>/dev/null || true
         echo "  - Stopped $svc (PID $pid)"
       fi
@@ -185,10 +187,19 @@ if [[ "$RUN_BACKEND" -eq 1 ]]; then
 fi
 
 if [[ "$RUN_FRONTEND" -eq 1 ]]; then
+  if [[ "$RUN_BACKEND" -eq 0 && -n "$API_URL" ]]; then
+    echo "[4/5] Checking Laptop 1 backend reachability at ${API_URL}/health..."
+    if curl -sf "${API_URL}/health" >/dev/null 2>&1; then
+      echo "  - Remote backend ${API_URL}/health: OK"
+    else
+      echo "  - [WARN] Could not reach ${API_URL}/health yet; start Laptop 1 (--backend-only) and verify LAN/firewall." >&2
+    fi
+  fi
   if command -v npm >/dev/null 2>&1 && [[ -d "$ROOT_DIR/frontend/node_modules" ]]; then
     TARGET_API_URL="${API_URL:-http://127.0.0.1:${BACKEND_PORT}}"
     echo "[5/5] Starting offline frontend on ${FRONTEND_HOST}:${FRONTEND_PORT} (VITE_API_URL=${TARGET_API_URL})..."
     if [[ -f "$PID_DIR/frontend.pid" ]] && kill -0 "$(cat "$PID_DIR/frontend.pid")" 2>/dev/null; then
+      pkill -P "$(cat "$PID_DIR/frontend.pid")" 2>/dev/null || true
       kill "$(cat "$PID_DIR/frontend.pid")" 2>/dev/null || true
       sleep 1
     fi
@@ -198,7 +209,20 @@ if [[ "$RUN_FRONTEND" -eq 1 ]]; then
         >"$LOG_DIR/frontend.log" 2>&1 &
       echo $! >"$PID_DIR/frontend.pid"
     )
-    sleep 2
+    UI_OK=0
+    for _ in $(seq 1 30); do
+      if curl -sf "http://127.0.0.1:${FRONTEND_PORT}/" >/dev/null 2>&1; then
+        UI_OK=1
+        break
+      fi
+      sleep 0.5
+    done
+    if [[ "$UI_OK" -ne 1 ]]; then
+      echo "[ERROR] Frontend failed to become healthy on port ${FRONTEND_PORT}. Check $LOG_DIR/frontend.log" >&2
+      tail -n 20 "$LOG_DIR/frontend.log" >&2 || true
+      exit 1
+    fi
+    echo "  - Frontend http://127.0.0.1:${FRONTEND_PORT}/: OK"
   else
     echo "[5/5] Frontend skipped (install frontend/node_modules with 'cd frontend && npm ci' before going offline)."
   fi
